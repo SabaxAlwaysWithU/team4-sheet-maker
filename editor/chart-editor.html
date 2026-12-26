@@ -29,6 +29,17 @@
     <main>
       <div class="stage" id="stage">
         <canvas id="canvas" aria-label="譜面"></canvas>
+        <section class="score" id="score" aria-labelledby="score-title" hidden>
+          <h2 id="score-title">試し遊び</h2>
+          <dl>
+            <dt>PERFECT</dt><dd id="score-perfect"></dd>
+            <dt>GOOD</dt><dd id="score-good"></dd>
+            <dt>MISS</dt><dd id="score-miss"></dd>
+            <dt>コンボ</dt><dd id="score-combo"></dd>
+            <dt>最大コンボ</dt><dd id="score-max-combo"></dd>
+          </dl>
+          <button id="score-close">閉じる</button>
+        </section>
         <section class="welcome" id="welcome">
           <h1>曲を開いて始めます</h1>
           <p>WAV / OGG / MP3 をここにドロップするか、ボタンで選んでください。<br />曲はこのPCの中だけで使い、外部には送信しません。</p>
@@ -85,6 +96,7 @@
     <footer>
       <button class="primary" id="play" title="スペース">再生</button>
       <button class="record" id="record" title="R">録音</button>
+      <button id="test-play" title="P" aria-pressed="false">試し遊び</button>
       <fieldset class="segments" id="rates"><legend>速度</legend></fieldset>
       <fieldset class="segments" id="snaps"><legend>揃える</legend></fieldset>
       <label class="check"><input id="note-sound" type="checkbox" checked /> ノーツ音</label>
@@ -128,18 +140,19 @@
         <li>「曲を開く」で曲ファイルを選ぶ。</li>
         <li>BPMと1拍目を合わせる。メトロノームをオンにして再生し、ずれていないか聞く。</li>
         <li>難易度を選び、「録音」を押す。1小節のカウントのあと、曲に合わせて <kbd>D</kbd> <kbd>F</kbd> <kbd>J</kbd> <kbd>K</kbd> を叩く。押し続けると長押しになる。</li>
-        <li>再生して確かめ、マウスで直す。</li>
+        <li>再生して確かめ、マウスで直す。「試し遊び」を押すと、今の位置から判定つきで遊べる。</li>
         <li>「保存」で <code>chart.json</code> を書き出し、曲ファイルと一緒にGodot担当に渡す。</li>
       </ol>
       <table>
         <tbody>
           <tr><th>スペース</th><td>再生 / 停止</td></tr>
           <tr><th>R</th><td>録音 / 停止</td></tr>
+          <tr><th>P</th><td>試し遊び / 停止</td></tr>
           <tr><th>T</th><td>BPMの推定（再生中）</td></tr>
           <tr><th>↑ ↓</th><td>1区切り進む / 戻る</td></tr>
           <tr><th>PageUp PageDown</th><td>次 / 前の小節の頭へ</td></tr>
           <tr><th>Home End</th><td>曲の始まり / 終わりへ</td></tr>
-          <tr><th>D F J K</th><td>録音中は叩いて入力。停止中は、今の位置に置く / 消す</td></tr>
+          <tr><th>D F J K</th><td>録音中と試し遊び中は叩く。停止中は、今の位置に置く / 消す</td></tr>
           <tr><th>左クリック</th><td>タップを置く。押したまま上へ引くと長押し</td></tr>
           <tr><th>ドラッグ</th><td>ノーツを動かす。長押しの上端なら長さを変える</td></tr>
           <tr><th>右クリック</th><td>消す（押したままなぞると、まとめて消す）</td></tr>

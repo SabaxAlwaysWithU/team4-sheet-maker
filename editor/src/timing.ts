@@ -12,6 +12,7 @@ export const SNAPS = [
   { div: 1, label: '4分' },
   { div: 2, label: '8分' },
   { div: 4, label: '16分' },
+  { div: 8, label: '32分' },
   { div: 3, label: '8分3連' },
   { div: 0, label: 'なし' },
 ] as const;

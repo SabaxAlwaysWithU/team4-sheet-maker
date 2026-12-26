@@ -1,6 +1,7 @@
 /** 譜面の描画と、画面上の位置と時刻・レーンの変換。時刻は下から上へ進む。 */
 
 import { LANE_COUNT, type Note, type TempoSection } from './chart.ts';
+import type { Result } from './judge.ts';
 import { endOf } from './notes.ts';
 import { gridLines } from './timing.ts';
 
@@ -19,6 +20,8 @@ export interface Scene {
   peaks: Float32Array | null;
   pressedLanes: ReadonlySet<number>;
   recording: boolean;
+  /** 試し遊びで出たばかりの判定。 */
+  judgements: readonly { lane: number; result: Result }[];
   /** 1拍目を波形から選んでいる間の、カーソル位置の時刻。 */
   pickTime: number | null;
 }
@@ -55,6 +58,7 @@ const COLORS = {
   pick: '#ffd166',
   notes: ['#62c4ff', '#ffb84d', '#ffb84d', '#62c4ff'],
   selected: '#ffffff',
+  results: { PERFECT: '#ffd166', GOOD: '#57d9a3', MISS: '#ff7a93' },
 } as const;
 
 export class View {
@@ -158,6 +162,7 @@ export class View {
     if (scene.ghost) this.#drawNote(scene.ghost, 0.4, false);
     if (scene.range) this.#drawRange(scene.range);
     this.#drawNow(scene);
+    this.#drawJudgements(scene);
     if (scene.pickTime !== null) this.#drawPick(scene.pickTime);
   }
 
@@ -298,6 +303,21 @@ export class View {
       g.fillStyle = pressed ? COLORS.background : COLORS.label;
       g.fillText(key, this.laneCenter(lane), this.#height - 31);
     });
+  }
+
+  #drawJudgements(scene: Scene): void {
+    const g = this.#g;
+    g.font = '700 17px "Yu Gothic UI", "Hiragino Sans", sans-serif';
+    g.textAlign = 'center';
+    g.lineWidth = 4;
+    g.strokeStyle = COLORS.background;
+    for (const { lane, result } of scene.judgements) {
+      const x = this.laneCenter(lane);
+      const y = this.yOf(scene.now) - 34;
+      g.strokeText(result, x, y);
+      g.fillStyle = COLORS.results[result];
+      g.fillText(result, x, y);
+    }
   }
 
   #drawPick(time: number): void {

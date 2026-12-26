@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ChartFormatError, countNotes, emptySong, parseSong, serializeSong, type Note, type Song } from '../src/chart.ts';
 import { History } from '../src/history.ts';
+import { Judge, type Result } from '../src/judge.ts';
 import { makeNote, mirror, move, place, resize } from '../src/notes.ts';
 import { Recorder } from '../src/recorder.ts';
 import { calibrate, estimateBpm, gridLines, retime, snapTime, stepBar, stepTime } from '../src/timing.ts';
@@ -230,4 +231,46 @@ test('元に戻す・やり直す。途中経過のある操作は1回にまと�
   history.commit(10);
   history.cancel();
   assert.equal(history.current, 9);
+});
+
+// ---- 試し遊び ----
+
+const judgeOf = (notes: Note[], from = 0, rate = 1) => {
+  const results: Result[] = [];
+  return { judge: new Judge(notes, from, rate, (_, result) => results.push(result)), results };
+};
+
+test('32分に揃い、32分ずつ進む', () => {
+  near(snapTime(TEMPO, 0.52 + 0.056, 8), 0.52 + 0.05);
+  near(stepTime(TEMPO, 0.52, 8, 1), 0.57);
+});
+
+test('試し遊び：ずれの大きさで PERFECT / GOOD / MISS になり、MISSでコンボが切れる', () => {
+  const { judge, results } = judgeOf([1, 2, 3, 4].map((time) => makeNote(time, 0)));
+  judge.press(0, 0.8); // 早すぎるものは数えない
+  judge.press(1, 1); // 違うレーン
+  judge.press(0, 1.04);
+  judge.press(0, 1.92);
+  judge.update(3.11);
+  judge.press(0, 4);
+  assert.deepEqual(results, ['PERFECT', 'GOOD', 'MISS', 'PERFECT']);
+  assert.deepEqual([judge.combo, judge.maxCombo, judge.remaining], [1, 2, 0]);
+});
+
+test('試し遊び：長押しは終わりまで押せば成功、途中で離すと失敗', () => {
+  const { judge, results } = judgeOf([makeNote(1, 0, 2), makeNote(1, 1, 2), makeNote(1, 2, 2)]);
+  for (const lane of [0, 1, 2]) judge.press(lane, 1);
+  assert.deepEqual(judge.visible(1.4).map((n) => n.time), [1.4, 1.4, 1.4]);
+  judge.release(0, 1.5);
+  judge.release(1, 1.9);
+  judge.update(2);
+  judge.release(2, 2.1);
+  assert.deepEqual(results.slice(3), ['MISS', 'PERFECT', 'PERFECT']);
+});
+
+test('試し遊び：始めた位置より前は対象外。50%の速度でも判定の幅は実際の時間で同じ', () => {
+  const { judge, results } = judgeOf([makeNote(1, 0), makeNote(2, 0), makeNote(3, 0)], 2, 0.5);
+  judge.press(0, 2.04); // 実際には80ミリ秒の遅れ
+  judge.press(0, 3.06); // 実際には120ミリ秒の遅れ
+  assert.deepEqual(results, ['GOOD', 'MISS']);
 });

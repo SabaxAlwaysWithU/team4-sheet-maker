@@ -25,12 +25,13 @@ import {
   type PickedChart,
   type Settings,
 } from './files.ts';
+import { GOOD_WINDOW, Judge, type Result } from './judge.ts';
 import { Mouse } from './mouse.ts';
 import { Recorder } from './recorder.ts';
 import { SNAPS, barLength, estimateBpm, gridLines, sectionAt } from './timing.ts';
 import { View } from './view.ts';
 
-type Mode = 'stopped' | 'playing' | 'recording';
+type Mode = 'stopped' | 'playing' | 'recording' | 'testing';
 
 const editor = new Editor(refresh);
 const player = new Player();
@@ -39,7 +40,7 @@ const mouse = new Mouse(view, editor, () => mode === 'stopped' && editor.duratio
 const chartFile = new ChartFile();
 const calibration = new CalibrationDialog(player, (calibrationMs) => {
   changeSettings({ calibrationMs });
-  toast('補正を設定しました。録音できます。');
+  toast('補正を設定しました。録音と試し遊びができます。');
 });
 
 let settings = readSettings();
@@ -48,7 +49,11 @@ let rate = 1;
 let pxPerSec = 260;
 let peaks: Float32Array | null = null;
 let recorder: Recorder | null = null;
-let recordFrom = 0;
+let judge: Judge | null = null;
+/** 録音や試し遊びを始めた位置。終わったらここへ戻る。 */
+let startedFrom = 0;
+/** レーンごとの、最後に出た判定。 */
+const judgements = new Map<number, { lane: number; result: Result; ms: number }>();
 let needsDraw = true;
 const pressedLanes = new Set<number>();
 
@@ -81,24 +86,70 @@ async function record(): Promise<void> {
     calibration.open('録音の前に、一度だけ測ります。');
     return;
   }
-  recordFrom = editor.now >= editor.duration - 0.05 ? 0 : editor.now;
+  startedFrom = editor.now >= editor.duration - 0.05 ? 0 : editor.now;
   recorder = new Recorder({
     tempo: editor.tempo,
     div: editor.div,
-    from: recordFrom,
+    from: startedFrom,
     to: editor.duration,
     holdMs: settings.recordHolds ? settings.holdSeconds * 1000 : null,
   });
   editor.begin();
   setMode('recording');
   await player.play({
-    from: recordFrom - barLength(sectionAt(editor.tempo, recordFrom)),
+    from: startedFrom - barLength(sectionAt(editor.tempo, startedFrom)),
     until: editor.duration,
     rate,
     music: true,
-    sounds: (a, b) => soundsBetween(a, b, recordFrom),
+    sounds: (a, b) => soundsBetween(a, b, startedFrom),
     onEnd: stop,
   });
+}
+
+/** 今の位置から、判定つきで遊ぶ。譜面は変えない。 */
+async function testPlay(): Promise<void> {
+  if (!requireAudio()) return;
+  if (settings.calibrationMs === null) {
+    calibration.open('試し遊びの前に、一度だけ測ります。');
+    return;
+  }
+  const from = editor.now >= editor.duration - 0.05 ? 0 : editor.now;
+  const next = new Judge(editor.notes, from, rate, (lane, result) => {
+    judgements.set(lane, { lane, result, ms: performance.now() });
+    showScore(next);
+  });
+  if (next.remaining === 0) {
+    toast('今の位置より後ろに、ノーツがありません。');
+    return;
+  }
+  startedFrom = from;
+  judge = next;
+  judgements.clear();
+  setMode('testing');
+  showScore(next);
+  await player.play({
+    from: from - barLength(sectionAt(editor.tempo, from)),
+    // 曲の最後のノーツも、遅れて届くキーまで判定できるように少し待つ
+    until: editor.duration + (GOOD_WINDOW + Math.max(0, settings.calibrationMs) / 1000 + 0.05) * rate,
+    rate,
+    music: true,
+    sounds: (a, b) => soundsBetween(a, b, from),
+    onEnd: () => {
+      next.update(Infinity);
+      stop();
+    },
+  });
+}
+
+function showScore({ counts, combo, maxCombo }: Judge): void {
+  element('score').hidden = false;
+  element('score-title').textContent = mode === 'testing' ? '試し遊び' : '結果';
+  element('score-close').hidden = mode === 'testing';
+  element('score-perfect').textContent = String(counts.PERFECT);
+  element('score-good').textContent = String(counts.GOOD);
+  element('score-miss').textContent = String(counts.MISS);
+  element('score-combo').textContent = String(combo);
+  element('score-max-combo').textContent = String(maxCombo);
 }
 
 function stop(): void {
@@ -111,17 +162,22 @@ function stop(): void {
     editor.end();
   }
   player.stop();
-  const wasRecording = mode === 'recording';
+  const returns = mode !== 'playing';
+  const played = judge;
+  judge = null;
+  judgements.clear();
   setMode('stopped');
+  if (played && played.total > 0) showScore(played);
   pressedLanes.clear();
-  // 録音のあとは、録った所をすぐ聞き直せるように開始位置へ戻る。
-  editor.seek(wasRecording ? recordFrom : heard);
+  // 録音や試し遊びのあとは、同じ所をすぐ確かめられるように開始位置へ戻る。
+  editor.seek(returns ? startedFrom : heard);
 }
 
 /** ノーツ音とメトロノーム。countInUntil より前は、メトロノームがオフでもカウント音を鳴らす。 */
 function soundsBetween(from: number, to: number, countInUntil: number): Sound[] {
   const sounds: Sound[] = [];
-  if (noteSound.checked) {
+  // 試し遊びでは、自分で叩いたタイミングがわかるように、お手本のノーツ音を鳴らさない。
+  if (noteSound.checked && mode !== 'testing') {
     for (const note of editor.notes) {
       if (note.time >= from && note.time < to) sounds.push({ time: note.time, kind: 'note' });
       if (note.endTime !== undefined && note.endTime >= from && note.endTime < to) {
@@ -148,6 +204,8 @@ function pressLane(lane: number, ms: number): void {
   if (recorder) {
     const note = recorder.press(lane, tappedTime(ms), ms);
     if (note) editor.add(note);
+  } else if (judge) {
+    judge.press(lane, tappedTime(ms));
   } else if (mode === 'stopped' && editor.duration > 0) {
     editor.toggleAtNow(lane);
   }
@@ -158,6 +216,7 @@ function releaseLane(lane: number, ms: number): void {
   pressedLanes.delete(lane);
   const hold = recorder?.release(lane, tappedTime(ms), ms);
   if (hold) editor.replace(hold.before, hold.after);
+  judge?.release(lane, tappedTime(ms));
   redraw();
 }
 
@@ -172,6 +231,9 @@ function setMode(next: Mode): void {
   element('play').textContent = mode === 'playing' ? '停止' : '再生';
   element('record').textContent = mode === 'recording' ? '停止' : '録音';
   element('record').setAttribute('aria-pressed', String(mode === 'recording'));
+  element('test-play').textContent = mode === 'testing' ? '停止' : '試し遊び';
+  element('test-play').setAttribute('aria-pressed', String(mode === 'testing'));
+  element('score').hidden = true;
   refresh();
 }
 
@@ -371,7 +433,8 @@ const tabs = DIFFICULTIES.map((difficulty) => {
   const count = document.createElement('small');
   button.append(difficulty.toUpperCase(), count);
   button.addEventListener('click', () => {
-    if (mode === 'recording') return;
+    if (mode === 'recording' || mode === 'testing') return;
+    element('score').hidden = true;
     editor.difficulty = difficulty;
     editor.select([]);
   });
@@ -432,8 +495,9 @@ function trimNumber(value: number): string {
   return String(Math.round(value * 1000) / 1000);
 }
 
-/** 押し続けている長押しは、離す前から伸ばして見せる。 */
+/** 録音中は、押し続けている長押しを離す前から伸ばして見せる。試し遊び中は、まだ叩いていないものだけを見せる。 */
 function visibleNotes(): readonly Note[] {
+  if (judge) return judge.visible(editor.now);
   const ms = performance.now();
   const growing = recorder?.growing(tappedTime(ms), ms) ?? [];
   if (growing.length === 0) return editor.notes;
@@ -444,7 +508,10 @@ function visibleNotes(): readonly Note[] {
 function frame(): void {
   requestAnimationFrame(frame);
   if (mode !== 'stopped' && player.playing) {
-    editor.now = player.timeAt(performance.now());
+    const ms = performance.now();
+    editor.now = Math.min(player.timeAt(ms), editor.duration);
+    // 音の遅れの分だけキーも遅れて届くので、見逃しの判定も補正した時刻で行う
+    judge?.update(tappedTime(ms));
     needsDraw = true;
   }
   if (!needsDraw) return;
@@ -457,12 +524,13 @@ function frame(): void {
     tempo,
     div,
     notes: visibleNotes(),
-    selected,
+    selected: judge ? new Set() : selected,
     ghost: mouse.ghost,
     range: mouse.range,
     peaks,
     pressedLanes,
     recording: mode === 'recording',
+    judgements: [...judgements.values()].filter(({ ms }) => performance.now() - ms < 450),
     pickTime: mouse.pickTime,
   });
   seekBar.max = String(duration || 1);
@@ -503,6 +571,7 @@ function onNumber(id: string, valid: (value: number) => boolean, action: (value:
 
 const togglePlay = () => (mode === 'stopped' ? play() : stop());
 const toggleRecord = () => (mode === 'stopped' ? record() : stop());
+const toggleTestPlay = () => (mode === 'stopped' ? testPlay() : stop());
 
 onClick('open-audio', async () => openAudio(await pickAudio()));
 onClick('welcome-open', async () => openAudio(await pickAudio()));
@@ -513,6 +582,8 @@ onClick('undo', () => editor.undo());
 onClick('redo', () => editor.redo());
 onClick('play', togglePlay);
 onClick('record', toggleRecord);
+onClick('test-play', toggleTestPlay);
+onClick('score-close', () => (element('score').hidden = true));
 onClick('open-calibration', () => {
   stop();
   calibration.open();
@@ -600,6 +671,7 @@ function isUsedByElement(event: KeyboardEvent): boolean {
 const SHORTCUTS: Record<string, () => unknown> = {
   Space: togglePlay,
   KeyR: toggleRecord,
+  KeyP: toggleTestPlay,
   Escape: () => {
     if (mode !== 'stopped') stop();
     else if (mouse.picking) mouse.pick(null);

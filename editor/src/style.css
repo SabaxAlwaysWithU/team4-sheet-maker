@@ -204,6 +204,53 @@ canvas {
   touch-action: none;
 }
 
+.score {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 168px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgb(26 29 38 / 92%);
+}
+
+.score h2 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.score dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  margin: 0 0 8px;
+}
+
+.score dt {
+  color: var(--text-sub);
+}
+
+.score dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.score button {
+  width: 100%;
+}
+
+/* 狭い画面ではレーンに重なるので、波形の上に出す。 */
+@media (max-width: 1290px) {
+  .score {
+    left: 8px;
+    right: auto;
+    width: 138px;
+    padding: 8px 10px;
+  }
+}
+
 .welcome {
   position: absolute;
   inset: 0;
