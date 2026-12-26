@@ -19,8 +19,13 @@ const GAPS = [
   { gap: 0.125, label: '32分まで' },
 ] as const;
 
-/** 難易度ごとの、叩く間隔の目安（秒）。曲の速さに合った細かさを最初に選んでおくのに使う。 */
-const COMFORTABLE: Record<Difficulty, number> = { easy: 0.33, normal: 0.165, hard: 0.08 };
+/** 難易度ごとの、最初に選んでおく内容。interval は叩く間隔の目安（秒）で、曲の速さに合った細かさを選ぶのに使う。 */
+const USUAL: Record<Difficulty, { interval: number; chords: boolean }> = {
+  easy: { interval: 0.33, chords: false },
+  normal: { interval: 0.165, chords: false },
+  hard: { interval: 0.08, chords: true },
+  expert: { interval: 0.04, chords: true },
+};
 
 /** これより大きくずれたら、位置が合っていないとみなす（秒）。 */
 const NOTICEABLE = 0.05;
@@ -58,7 +63,7 @@ export class MidiDialog {
         <td><select id="midi-gap-${d}" aria-label="${d.toUpperCase()}の細かさ">
           ${GAPS.map(({ gap, label }) => `<option value="${gap}">${label}</option>`).join('')}
         </select></td>
-        <td><label class="check"><input type="checkbox" id="midi-chords-${d}" ${d === 'hard' ? 'checked' : ''} /> 作る</label></td>
+        <td><label class="check"><input type="checkbox" id="midi-chords-${d}" ${USUAL[d].chords ? 'checked' : ''} /> 作る</label></td>
         <td id="midi-count-${d}"></td>
       </tr>`,
     ).join('');
@@ -262,7 +267,7 @@ export class MidiDialog {
     const length = lengthOf(this.#midi!);
     const timeOf = this.#timeOf();
     const secondsPerBeat = (timeOf(length) - timeOf(0)) / length;
-    const comfortable = GAPS.filter(({ gap }) => gap * secondsPerBeat >= COMFORTABLE[difficulty]);
+    const comfortable = GAPS.filter(({ gap }) => gap * secondsPerBeat >= USUAL[difficulty].interval);
     return (comfortable.at(-1) ?? GAPS[0]).gap;
   }
 

@@ -10,7 +10,7 @@
 
 1. 「曲を開く」で曲ファイル（WAV / OGG / MP3）を選ぶ。
 2. BPMと1拍目を合わせる。「メトロノーム」をオンにして再生し、曲とずれていないか聞く。
-3. EASY / NORMAL / HARD を選び、「録音」を押す。1小節のカウントのあと、曲に合わせて D F J K を叩く。押し続けると長押しになる。
+3. EASY / NORMAL / HARD / EXPERT を選び、「録音」を押す。1小節のカウントのあと、曲に合わせて D F J K を叩く。押し続けると長押しになる。
 4. 再生して確かめる。直すときは、左クリックで置く、ドラッグで動かす、右クリックで消す。
 5. 「試し遊び」（Pキー）で、今の位置から判定つきで遊んでみる。終わると始めた位置に戻るので、気になった所を直す。
 6. 「保存」で `chart.json` を書き出し、**エディタで開いた曲ファイルと一緒に** Godot担当に渡す。
@@ -22,7 +22,7 @@
 
 ### 曲のMIDIがあるとき
 
-叩く前に、MIDIから3難易度分の下書きを作れます。BPMと1拍目もMIDIから決まるので、上の2は要りません。
+叩く前に、MIDIから全難易度の下書きを作れます。BPMと1拍目もMIDIから決まるので、上の2は要りません。
 
 1. 曲ファイルとMIDI（.mid）を、一緒にエディタへドロップする。
 2. 使うパート（ふつうはメロディ）と、難易度ごとの細かさを選んで、「下書きを置く」を押す。
@@ -31,6 +31,7 @@
 - MIDIには、全部のパートを入れて書き出してください。曲の音と比べて位置を自動で決めるので、パートが1つだけだと何拍かずれることがあります。
 - 位置がずれていたら、「MIDIから下書きを作る」をもう一度押し、「曲の○秒の所を、MIDIの頭にする」の秒数を直して置き直します。音楽ソフトで、曲とMIDIを同じ位置から書き出しておけば0秒で合います。
 - 置き直すと、前の下書きと入れ替わります。手で直した難易度は、選ばなければそのまま残ります。
+- EXPERTには、HARDで間引く細かい音も置きます。選んだパートに細かい音がないと、HARDと同じ譜面になります。使うパート（ベースやドラムなど）を増やして、EXPERTだけを選んで置き直すと、音を足せます。
 
 ## Godot担当：ゲームに入れる
 
@@ -49,7 +50,7 @@ Godot 4.7 用です。
 
 func _ready() -> void:
 	player.note_spawned.connect(_on_note_spawned)
-	player.play_chart("res://songs/my_song/chart.json", "hard")
+	player.play_chart("res://songs/my_song/chart.json", "hard") # easy / normal / hard / expert
 
 func _on_note_spawned(note: ChartNote) -> void:
 	pass # note.lane（0〜3）、note.time、note.is_hold()、note.end_time を使ってノーツを出す
@@ -58,6 +59,7 @@ func _on_note_spawned(note: ChartNote) -> void:
 ノーツの位置や判定には `player.song_time`（今の曲の時刻、秒）を使います。書き方の見本は [sample.gd](godot/addons/chart_player/sample/sample.gd) と [judge.gd](godot/addons/chart_player/sample/judge.gd) です。
 
 - **音がノーツより遅れて聞こえるとき**：`player.audio_delay`（秒）を増やします。スピーカーやBluetoothイヤホンの遅れは自動では測れないので、遊ぶ人がゲームの設定画面で変えられるようにしてください。サンプルでは、`ChartPlayer` ノードの「Audio Delay」で試せます。
+- **まだ作っていない難易度**：`Chart.load_file("res://songs/my_song/chart.json", "expert").notes` が空になります。EXPERTができる前に保存した譜面でも同じです。選曲画面で、遊べる難易度だけを出すときに使えます。
 - **一時停止**：`get_tree().paused = true` でゲーム全体を止めると、曲と `song_time` も止まります。曲だけ止めるなら `player.paused = true` です。
 
 ## 開発する人へ
@@ -92,7 +94,7 @@ npm run dev
 | `npm test` | 拍の計算、編集、録音、ファイル形式、MIDIのテスト |
 | `npm run test:e2e` | ビルドしたエディタを Edge で操作するテスト（先に `npm run build`） |
 
-Godot側のテストは、`godot/` で次を実行します。`easy` を `normal` や `hard` に変えると、その難易度をサンプルシーンで最後まで遊びます。実際の時刻を測るテストなので、`npm run test:e2e` と同時には走らせないでください。PCが重いと失敗します。
+Godot側のテストは、`godot/` で次を実行します。`easy` を `normal`、`hard`、`expert` に変えると、その難易度をサンプルシーンで最後まで遊びます。実際の時刻を測るテストなので、`npm run test:e2e` と同時には走らせないでください。PCが重いと失敗します。
 
 ```
 godot --headless --import

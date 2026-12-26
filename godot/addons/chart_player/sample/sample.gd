@@ -6,7 +6,7 @@ extends Control
 const Judge := preload("judge.gd")
 const SONGS_FOLDER := "res://songs"
 const LANE_KEYS: Array[Key] = [KEY_D, KEY_F, KEY_J, KEY_K]
-const DIFFICULTY_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3]
+const DIFFICULTY_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4]
 const LANE_COLORS: Array[Color] = [Color("62c4ff"), Color("ffb84d"), Color("ffb84d"), Color("62c4ff")]
 const LANE_WIDTH := 110.0
 const NOTE_HEIGHT := 22.0

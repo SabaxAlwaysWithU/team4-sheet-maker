@@ -155,6 +155,7 @@ test('長い音は長押しにして、次のノーツの前で終える。ド�
     [3.5, undefined],
     [4, 7], // 曲の終わりまで
   ]);
+  assert.deepEqual(draftOf([partOf(notes)], { gap: 0.125 }), draftOf([partOf(notes)]), '32分まで細かくしても、離して押し直す間は縮めない');
   assert.ok(draftOf([partOf(notes)], { holdBeats: Infinity }).every((note) => note.endTime === undefined));
   assert.ok(draftOf([partOf(notes, true)]).every((note) => note.endTime === undefined));
 });
@@ -201,7 +202,7 @@ test('でたらめなMIDIからでも、決まりを守った譜面ができる'
     const duration = beats * second * (0.5 + random());
     const notes = makeDraft(parts, barsOf(beats, pick([4, 3, 3.5])), (beat) => start + beat * second, duration, options);
 
-    const song = { ...emptySong(), audioDuration: duration, charts: { easy: notes, normal: [], hard: [] } };
+    const song = { ...emptySong(), audioDuration: duration, charts: { ...emptySong().charts, easy: notes } };
     assert.deepEqual(parseSong(serializeSong(song)).warnings, [], '重なりがない');
     const times = [...new Set(notes.map((note) => note.time))];
     times.forEach((time, i) => {

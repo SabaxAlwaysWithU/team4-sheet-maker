@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ChartFormatError, countNotes, emptySong, parseSong, serializeSong, type Note, type Song } from '../src/chart.ts';
+import {
+  ChartFormatError,
+  DIFFICULTIES,
+  countNotes,
+  emptySong,
+  parseSong,
+  serializeSong,
+  type Note,
+  type Song,
+} from '../src/chart.ts';
 import { Editor } from '../src/editor.ts';
 import { History } from '../src/history.ts';
 import { Judge, type Result } from '../src/judge.ts';
@@ -29,10 +38,11 @@ const sample = {
   bg_color: '#112233',
   tempo: [{ time: 0.52, bpm: 150, beats_per_bar: 4 }],
   charts: {
-    expert: { notes: [{ time: 1, lane: 0 }] },
+    bonus: { notes: [{ time: 1, lane: 0 }] }, // エディタが知らない難易度
     easy: { notes: [] },
     normal: { level: 7, notes: [{ time: 2.12, lane: 0 }, { time: 2.52, lane: 1, end_time: 3.32 }] },
     hard: { notes: [{ time: 2.12, lane: 0 }, { time: 2.12, lane: 3 }, { time: 2.52, lane: 1, end_time: 3.32 }] },
+    expert: { level: 12, notes: [{ time: 2.12, lane: 0 }, { time: 2.22, lane: 1 }, { time: 2.32, lane: 2 }] },
   },
 };
 
@@ -42,10 +52,18 @@ test('読んで書き戻しても内容が変わらない（ゲーム側が書�
   assert.deepEqual(JSON.parse(serializeSong(song)), sample);
 });
 
+test('EXPERTができる前に保存した譜面も開ける。EXPERTは空で始まる', () => {
+  const { expert: _, ...charts } = sample.charts;
+  const { song, warnings } = parseSong(JSON.stringify({ ...sample, charts }));
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(song.charts.expert, []);
+  assert.deepEqual(JSON.parse(serializeSong(song)).charts, { ...charts, expert: { notes: [] } });
+});
+
 test('300個以上のノーツを保存して開き直すと、完全に一致する', () => {
   const rand = random(1);
   let song: Song = { ...emptySong(), audioFile: 'a.wav', audioDuration: 200, tempo: TEMPO };
-  for (const difficulty of ['easy', 'normal', 'hard'] as const) {
+  for (const difficulty of DIFFICULTIES) {
     let notes: Note[] = [];
     for (let i = 0; i < 400; i++) {
       const time = snapTime(TEMPO, 95 + rand() * 90, i % 2 ? 4 : 3);
@@ -123,13 +141,13 @@ test('BPMと1拍目を変えると、同じ拍の位置へ動く', () => {
 test('途中でBPMが変わる曲で1拍目を動かすと、後ろの区間とノーツも同じだけ動く', () => {
   const editor = new Editor(() => {});
   const tempo = [...TEMPO, { time: 6.92, bpm: 240, beatsPerBar: 7 }];
-  const charts = { easy: [makeNote(0.92, 0)], normal: [], hard: [makeNote(7.42, 1, 8)] };
+  const charts = { ...emptySong().charts, easy: [makeNote(0.92, 0)], expert: [makeNote(7.42, 1, 8)] };
   editor.load({ ...emptySong(), audioDuration: 60, tempo, charts });
   editor.changeTempo({ time: 1.02 }, true);
   editor.tempo.forEach((section, i) => near(section.time, tempo[i]!.time + 0.5));
   assert.deepEqual(editor.tempo.map((section) => section.bpm), [150, 240]);
   near(editor.score.charts.easy[0]!.time, 1.42);
-  near(editor.score.charts.hard[0]!.endTime!, 8.5);
+  near(editor.score.charts.expert[0]!.endTime!, 8.5);
   editor.changeTempo({ time: 0.52 }, false);
   near(editor.tempo[1]!.time, 6.92);
   near(editor.score.charts.easy[0]!.time, 1.42); // 動かさない設定なら、拍だけが動く

@@ -1,7 +1,7 @@
 extends SceneTree
 ## 自動テスト。実行方法は README.md を参照。
 ##
-## 引数に easy / normal / hard を付けると、サンプル画面でその難易度を最後まで遊ぶ。
+## 引数に easy / normal / hard / expert を付けると、サンプル画面でその難易度を最後まで遊ぶ。
 
 const SAMPLE_SCENE := "res://addons/chart_player/sample/sample.tscn"
 const SAMPLE_CHART := "res://addons/chart_player/sample/song/chart.json"
@@ -86,8 +86,13 @@ func _test_loading() -> void:
 	_check(_log.take() == "", "正しい譜面ではエラーが出ない")
 
 	_check(Chart.load_file("res://none.json", "easy") == null and _log.take().contains("見つかりません"), "ファイルがない")
-	_check(Chart.load_file(SAMPLE_CHART, "expert") == null and _log.take().contains("難易度「expert」"), "難易度がない")
+	_check(Chart.load_file(SAMPLE_CHART, "typo") == null and _log.take().contains("難易度「typo」"), "知らない難易度")
 	_check(Chart.load_file(_write_song("broken", "{"), "easy") == null and _log.take().contains("読めません"), "壊れたJSON")
+	raw["charts"].erase("expert")
+	var older := Chart.load_file(_write_song("older", raw), "expert")
+	_check(older != null and older.notes.is_empty() and _log.take() == "", "EXPERTができる前の譜面では、EXPERTが空になる")
+	raw.erase("charts")
+	_check(Chart.load_file(_write_song("no_charts", raw), "easy") == null and _log.take().contains("難易度「easy」"), "譜面が1つもない")
 	raw["format_version"] = 2
 	_check(Chart.load_file(_write_song("newer", raw), "easy") == null and _log.take().contains("対応していません"), "新しい形式")
 

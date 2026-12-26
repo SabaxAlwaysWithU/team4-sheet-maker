@@ -6,7 +6,7 @@ extends RefCounted
 
 const FORMAT_VERSION := 1
 const LANE_COUNT := 4
-const DIFFICULTIES: PackedStringArray = ["easy", "normal", "hard"]
+const DIFFICULTIES: PackedStringArray = ["easy", "normal", "hard", "expert"]
 
 var title: String
 var artist: String
@@ -21,6 +21,7 @@ var notes: Array[ChartNote] = []
 
 
 ## 譜面を読み込む。失敗したら理由をエラーに出して null を返す。
+## まだ作っていない難易度では、notes が空になる。
 static func load_file(path: String, p_difficulty: String) -> Chart:
 	if not FileAccess.file_exists(path):
 		push_error("譜面ファイルが見つかりません: %s" % path)
@@ -35,7 +36,8 @@ static func load_file(path: String, p_difficulty: String) -> Chart:
 		return null
 
 	var charts: Dictionary = data.get("charts", {})
-	if not charts.has(p_difficulty):
+	# EXPERTができる前に保存した譜面には、その項目がない。まだ作っていないだけなので、エラーにしない。
+	if not charts.has(p_difficulty) and (charts.is_empty() or not DIFFICULTIES.has(p_difficulty)):
 		push_error("難易度「%s」がありません: %s（あるのは %s）" % [p_difficulty, path, ", ".join(charts.keys())])
 		return null
 
@@ -47,7 +49,7 @@ static func load_file(path: String, p_difficulty: String) -> Chart:
 	var audio: Dictionary = data.get("audio", {})
 	chart.audio_path = path.get_base_dir().path_join(audio.get("file", ""))
 	chart.audio_duration = audio.get("duration", 0.0)
-	for item: Dictionary in charts[p_difficulty].get("notes", []):
+	for item: Dictionary in charts.get(p_difficulty, {}).get("notes", []):
 		# JSONの数値はすべて小数として読まれるので、レーンは整数に直す。
 		var time: float = item["time"]
 		chart.notes.append(ChartNote.new(time, int(item["lane"]), item.get("end_time", time)))

@@ -72,9 +72,13 @@ test('マウスとキーボードで譜面を作り、保存して開き直す',
     await page.keyboard.press('Control+KeyA');
     await page.keyboard.press('Delete');
     await page.keyboard.press('Control+KeyZ');
+    await page.click('#tab-expert');
+    await page.click('#copy-from button[data-source="hard"]');
+    await page.keyboard.press('KeyD'); // 写してから、1つ足す
     const { charts } = JSON.parse(await save(page));
     assert.deepEqual(charts.hard.notes, charts.normal.notes);
-    assert.equal(charts.easy.notes.length, 2);
+    assert.deepEqual(charts.expert.notes.filter((n) => n.lane !== 0), charts.hard.notes);
+    assert.deepEqual(['easy', 'expert'].map((d) => charts[d].notes.length), [2, 7]);
   });
 
   await t.test('BPMを変えると、全難易度のノーツが同じ拍へ動く。動かさない設定もできる', async () => {
@@ -83,6 +87,7 @@ test('マウスとキーボードで譜面を作り、保存して開き直す',
     assert.deepEqual(song.tempo, [{ time: 0.5, bpm: 60, beats_per_bar: 4 }]);
     assert.deepEqual(song.charts.easy.notes, [{ time: 1.5, lane: 1, end_time: 3 }, { time: 2.5, lane: 2 }]);
     assert.equal(song.charts.hard.notes.length, 5, '0秒より前に出た1個は取り除く');
+    assert.deepEqual(song.charts.expert.notes.find((n) => n.lane === 0), { time: 4.5, lane: 0 });
     await page.uncheck('#move-notes');
     await fill(page, '#bpm', '90');
     song = JSON.parse(await save(page));

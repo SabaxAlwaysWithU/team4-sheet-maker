@@ -54,7 +54,8 @@ export function makeDraft(
   const times = hits.map(({ beat }) => Math.max(0, timeOf(beat)));
   const lanes = assignLanes(hits, times);
 
-  const rest = Math.min(options.gap, 0.5);
+  // 長押しの終わりから次のノーツまでの間（拍）。32分だと、離してすぐ同じレーンを押すことになるので、16分は必ずあける
+  const rest = Math.max(0.25, Math.min(options.gap, 0.5));
   return hits
     .flatMap((hit, i) => {
       // 長押しの途中や終わりに、次のノーツが重ならないようにする

@@ -13,12 +13,15 @@ const midiOf = (tempo, meter) => Buffer.from(makeMidi([
 ]));
 const MIDI = midiOf([[0, 150]]);
 
+const DIFFICULTIES = ['easy', 'normal', 'hard', 'expert'];
+
 /** 位置を決め終わるのを待つ。 */
 const settled = (page) => page.waitForFunction(() => {
   const message = document.getElementById('midi-message').textContent;
   return document.getElementById('midi-dialog').open && message !== '' && !message.includes('比べています');
 });
-const isChecked = (page, ...ids) => Promise.all(ids.map((id) => page.isChecked(`#${id}`)));
+/** 難易度ごとの、置くかどうかのチェック。 */
+const usesOf = (page) => Promise.all(DIFFICULTIES.map((d) => page.isChecked(`#midi-use-${d}`)));
 const text = (page, id) => page.textContent(`#${id}`);
 const song = async (page) => JSON.parse(await save(page));
 
@@ -32,7 +35,7 @@ async function drop(page, files) {
 }
 
 describe('', { concurrency: 2 }, () => {
-  test('曲とMIDIを一緒にドロップすると、BPMと位置が決まり、3難易度の下書きを置ける', async (t) => {
+  test('曲とMIDIを一緒にドロップすると、BPMと位置が決まり、全難易度の下書きを置ける', async (t) => {
     const { page, errors } = await openEditor(t);
     await drop(page, [{ name: 'テスト.mid', buffer: MIDI }, { name: 'song.wav', buffer: SONG }]);
     await settled(page);
@@ -41,8 +44,10 @@ describe('', { concurrency: 2 }, () => {
     assert.equal(await page.isChecked('#midi-tempo-midi'), true);
     assert.equal(await page.isChecked('#midi-parts label:has-text("メロディ") input'), true);
     assert.equal(await page.isChecked('#midi-parts label:has-text("ベース") input'), false);
-    assert.deepEqual(await isChecked(page, 'midi-use-easy', 'midi-use-normal', 'midi-use-hard'), [true, true, true]);
-    const promised = await Promise.all(['easy', 'normal', 'hard'].map((d) => text(page, `midi-count-${d}`)));
+    assert.deepEqual(await usesOf(page), [true, true, true, true]);
+    const gaps = await Promise.all(DIFFICULTIES.map((d) => page.inputValue(`#midi-gap-${d}`)));
+    assert.deepEqual(gaps, ['1', '0.5', '0.25', '0.125'], '難しいほど細かい');
+    const promised = await Promise.all(DIFFICULTIES.map((d) => text(page, `midi-count-${d}`)));
 
     await page.setViewportSize({ width: 1000, height: 480 });
     const button = await page.locator('#midi-place').boundingBox();
@@ -53,17 +58,17 @@ describe('', { concurrency: 2 }, () => {
     const { tempo, charts } = await song(page);
     assert.deepEqual([tempo.length, tempo[0].bpm, tempo[0].beats_per_bar], [1, 150, 4]);
     assertNear(tempo[0].time, 0.52, 0.012);
-    const counts = ['easy', 'normal', 'hard'].map((d) => charts[d].notes.length);
+    const counts = DIFFICULTIES.map((d) => charts[d].notes.length);
     assert.deepEqual(promised.map((p) => parseInt(p)), counts, '見せていた個数のとおりに置く');
     assert.ok(counts[0] < counts[1] && counts[1] < counts[2], `だんだん細かくなる ${counts}`);
-    assert.equal(counts[2], MELODY.length);
+    assert.deepEqual(counts.slice(2), [MELODY.length, MELODY.length], '16分より細かい音がないので、HARDで全部の音になる');
     charts.hard.notes.forEach((note, i) => assertNear(note.time, tempo[0].time + MELODY[i][0] * 0.4, 0.0011));
     assertNear(await positionOf(page), tempo[0].time, 0.001, '最初のノーツへ動く');
 
     await page.keyboard.press('Control+KeyZ');
     const undone = await song(page);
     assert.deepEqual(undone.tempo, [{ time: 0, bpm: 120, beats_per_bar: 4 }], '1回で全部元に戻る');
-    assert.deepEqual(['easy', 'normal', 'hard'].map((d) => undone.charts[d].notes.length), [0, 0, 0]);
+    assert.deepEqual(DIFFICULTIES.map((d) => undone.charts[d].notes.length), [0, 0, 0, 0]);
     assert.deepEqual(errors, []);
   });
 
@@ -80,13 +85,13 @@ describe('', { concurrency: 2 }, () => {
     await choose(page, '#open-midi', 'a.mid', MIDI);
     await settled(page);
     assert.equal(await page.isChecked('#midi-tempo-current'), true, '合っているなら今の拍のまま');
-    assert.deepEqual(await isChecked(page, 'midi-use-easy', 'midi-use-normal', 'midi-use-hard'), [false, true, true]);
+    assert.deepEqual(await usesOf(page), [false, true, true, true]);
     await page.uncheck('#midi-use-hard');
     await page.click('#midi-place');
     const { tempo, charts } = await song(page);
     assert.deepEqual(tempo, [{ time: 0.52, bpm: 150, beats_per_bar: 4 }]);
     assert.deepEqual([charts.easy.notes, charts.hard.notes], [easy, []]);
-    assert.equal(charts.normal.notes[0].time, 0.52);
+    assert.deepEqual([charts.normal, charts.expert].map(({ notes }) => notes[0].time), [0.52, 0.52]);
     assert.equal(await page.getAttribute('#tab-normal', 'aria-selected'), 'true', '置いた難易度を見せる');
     assert.deepEqual(errors, []);
   });
@@ -105,7 +110,7 @@ describe('', { concurrency: 2 }, () => {
 
     await page.click('#open-midi'); // 同じMIDIのまま開く
     await settled(page);
-    assert.deepEqual(await isChecked(page, 'midi-use-easy', 'midi-use-normal', 'midi-use-hard'), [true, true, false]);
+    assert.deepEqual(await usesOf(page), [true, true, false, true]);
     await page.selectOption('#midi-gap-easy', '2');
     await page.selectOption('#midi-hold', '');
     await page.check('#midi-parts label:has-text("ベース") input');
@@ -189,7 +194,7 @@ describe('', { concurrency: 2 }, () => {
     await settled(page);
     assert.equal(await page.isDisabled('#midi-tempo-midi'), true);
     assert.equal(await page.isChecked('#midi-tempo-current'), true);
-    for (const difficulty of ['easy', 'normal', 'hard']) await page.uncheck(`#midi-use-${difficulty}`);
+    for (const difficulty of DIFFICULTIES) await page.uncheck(`#midi-use-${difficulty}`);
     assert.equal(await page.isDisabled('#midi-place'), true);
     assert.deepEqual(errors, []);
   });

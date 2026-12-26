@@ -12,6 +12,7 @@
   --easy: #57d9a3;
   --normal: #62c4ff;
   --hard: #ff7a93;
+  --expert: #c08bff;
   font: 14px/1.6 'Yu Gothic UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
 }
 
@@ -176,6 +177,18 @@ header {
   font-weight: 400;
   color: var(--text-sub);
   margin-left: 6px;
+}
+
+/* 狭い画面では、上の列が2段に分かれないように詰める。 */
+@media (max-width: 1180px) {
+  header {
+    column-gap: 12px;
+  }
+
+  .tabs button {
+    min-width: 0;
+    padding-inline: 8px;
+  }
 }
 
 /* ---- 中央 ---- */

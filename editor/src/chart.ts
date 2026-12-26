@@ -2,7 +2,7 @@
 
 export const FORMAT_VERSION = 1;
 export const LANE_COUNT = 4;
-export const DIFFICULTIES = ['easy', 'normal', 'hard'] as const;
+export const DIFFICULTIES = ['easy', 'normal', 'hard', 'expert'] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
 
 export interface Note {
@@ -46,8 +46,13 @@ interface Extras {
   readonly song: JsonObject;
   readonly audio: JsonObject;
   readonly charts: Readonly<Record<Difficulty, JsonObject>>;
-  /** easy / normal / hard 以外の難易度。 */
+  /** DIFFICULTIES にない難易度。 */
   readonly otherCharts: JsonObject;
+}
+
+/** 難易度ごとに1つずつ作る。 */
+function perDifficulty<T>(make: () => T): Record<Difficulty, T> {
+  return Object.fromEntries(DIFFICULTIES.map((d) => [d, make()])) as Record<Difficulty, T>;
 }
 
 export function emptySong(): Song {
@@ -58,8 +63,8 @@ export function emptySong(): Song {
     audioFile: '',
     audioDuration: 0,
     tempo: [{ time: 0, bpm: 120, beatsPerBar: 4 }],
-    charts: { easy: [], normal: [], hard: [] },
-    extras: { song: {}, audio: {}, charts: { easy: {}, normal: {}, hard: {} }, otherCharts: {} },
+    charts: perDifficulty(() => []),
+    extras: { song: {}, audio: {}, charts: perDifficulty(() => ({})), otherCharts: {} },
   };
 }
 
@@ -99,8 +104,9 @@ export function parseSong(text: string): ParseResult {
   }
 
   const warnings: string[] = [];
-  const parsedCharts = { easy: [], normal: [], hard: [] } as Record<Difficulty, Note[]>;
-  const chartExtras = { easy: {}, normal: {}, hard: {} } as Record<Difficulty, JsonObject>;
+  // ファイルにない難易度は、空のままになる（EXPERTができる前に保存した譜面など）
+  const parsedCharts = perDifficulty<Note[]>(() => []);
+  const chartExtras = perDifficulty<JsonObject>(() => ({}));
   const otherCharts: JsonObject = {};
   for (const [name, chart] of Object.entries(charts)) {
     if (!isDifficulty(name) || !isObject(chart)) {
