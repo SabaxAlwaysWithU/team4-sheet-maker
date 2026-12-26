@@ -17,7 +17,9 @@ import { Editor } from './editor.ts';
 import {
   ChartFile,
   clearBackup,
+  isMidi,
   pickAudio,
+  pickMidi,
   readBackup,
   readSettings,
   writeBackup,
@@ -26,6 +28,8 @@ import {
   type Settings,
 } from './files.ts';
 import { GOOD_WINDOW, Judge, type Result } from './judge.ts';
+import { MidiDialog, type Drafts } from './midi-dialog.ts';
+import { MidiFormatError, parseMidi } from './midi.ts';
 import { Mouse } from './mouse.ts';
 import { Recorder } from './recorder.ts';
 import { SNAPS, barLength, estimateBpm, gridLines, sectionAt } from './timing.ts';
@@ -43,10 +47,14 @@ const calibration = new CalibrationDialog(player, (calibrationMs) => {
   toast('補正を設定しました。録音と試し遊びができます。');
 });
 
+const midiDialog = new MidiDialog(editor, async () => openMidi(await pickMidi()), afterDrafts);
+
 let settings = readSettings();
 let mode: Mode = 'stopped';
 let rate = 1;
 let pxPerSec = 260;
+/** 開いている曲の音と、表示用の波形。 */
+let songBuffer: AudioBuffer | null = null;
 let peaks: Float32Array | null = null;
 let recorder: Recorder | null = null;
 let judge: Judge | null = null;
@@ -244,6 +252,10 @@ let taps: number[] = [];
 let tapTimer = 0;
 
 function tapTempo(ms: number): void {
+  if (editor.tempo.length > 1) {
+    toast('途中でBPMか拍子が変わる曲なので、BPMの推定は使えません。');
+    return;
+  }
   if (mode !== 'playing') {
     toast('曲を再生しながら、拍に合わせて T を叩いてください。');
     return;
@@ -275,30 +287,40 @@ function changeTempo(patch: { time?: number; bpm?: number; beatsPerBar?: number 
 
 // ---- ファイル ----
 
-async function openAudio(file: File | null): Promise<void> {
-  if (!file) return;
+/** 曲を開く。やめたり失敗したりしたら false を返す。 */
+async function openAudio(file: File | null): Promise<boolean> {
+  if (!file) return false;
+  if (isMidi(file)) {
+    await openMidi(file);
+    return false;
+  }
   stop();
   const replacing = player.duration > 0 && countNotes(editor.score) > 0 && file.name !== editor.info.audioFile;
   const choice = replacing ? await askReplace(file.name) : 'replace';
-  if (choice === 'cancel') return;
+  if (choice === 'cancel') return false;
 
   let buffer: AudioBuffer;
   try {
     buffer = await player.load(await file.arrayBuffer());
   } catch {
     toast(`「${file.name}」を読み込めませんでした。WAV / OGG / MP3 か確認してください。`, 'error');
-    return;
+    return false;
   }
   if (choice === 'new') {
     editor.load(emptySong());
     chartFile.setTarget(null);
   }
+  midiDialog.close();
+  songBuffer = buffer;
   peaks = waveform(buffer);
 
   const { audioFile, audioDuration } = editor.info;
   const patch: { -readonly [K in keyof SongInfo]?: SongInfo[K] } = { audioDuration: buffer.duration };
   if (countNotes(editor.score) === 0) {
-    if (file.name !== audioFile) chartFile.setTarget(null);
+    if (file.name !== audioFile) {
+      chartFile.setTarget(null);
+      midiDialog.forget();
+    }
     patch.audioFile = file.name;
     patch.title = file.name.replace(/\.[^.]+$/, '');
   } else {
@@ -314,6 +336,7 @@ async function openAudio(file: File | null): Promise<void> {
     if (messages.length > 0) toast(messages.join('\n'));
   }
   editor.setInfo(patch);
+  return true;
 }
 
 function askReplace(name: string): Promise<'new' | 'replace' | 'cancel'> {
@@ -346,6 +369,7 @@ function loadChart(text: string): boolean {
   }
   const { song, warnings } = parsed;
   editor.load(song);
+  midiDialog.forget();
   if (player.duration === 0) {
     warnings.push(`曲ファイル（${song.audioFile || '名前なし'}）も開くと、再生と録音ができます。`);
   } else if (Math.abs(player.duration - song.audioDuration) > 0.1) {
@@ -376,9 +400,47 @@ async function save(askPlace: boolean): Promise<void> {
 
 async function openDropped(files: File[]): Promise<void> {
   const chart = files.find((f) => /\.json$/i.test(f.name));
-  const audio = files.find((f) => f !== chart);
+  const midi = files.find(isMidi);
+  const audio = files.find((f) => f !== chart && f !== midi);
   if (chart) await openChart({ file: chart, handle: null });
-  if (audio) await openAudio(audio);
+  if (audio && !(await openAudio(audio))) return;
+  if (midi) await openMidi(midi);
+}
+
+// ---- MIDIから下書き ----
+
+async function startMidi(): Promise<void> {
+  if (!requireSong()) return;
+  stop();
+  if (midiDialog.hasMidi) await midiDialog.open(songBuffer);
+  else await openMidi(await pickMidi());
+}
+
+async function openMidi(file: File | null): Promise<void> {
+  if (!file || !requireSong()) return;
+  stop();
+  try {
+    midiDialog.load(file.name, parseMidi(await file.arrayBuffer()));
+  } catch (error) {
+    if (!(error instanceof MidiFormatError)) throw error;
+    midiDialog.close();
+    toast(error.message, 'error');
+    return;
+  }
+  await midiDialog.open(songBuffer);
+}
+
+function requireSong(): boolean {
+  if (editor.duration > 0) return true;
+  toast('MIDIだけでは音が鳴りません。先に「曲を開く」で曲ファイル（WAV / OGG / MP3）を選んでください。');
+  return false;
+}
+
+/** 下書きを置いたあと、結果がすぐ見えるように最初のノーツへ動く。 */
+function afterDrafts(drafts: Drafts): void {
+  editor.seek(editor.notes[0]?.time ?? 0);
+  const counts = DIFFICULTIES.flatMap((d) => (drafts[d] ? [`${d.toUpperCase()} ${drafts[d].length}個`] : []));
+  toast(`下書きを置きました（${counts.join('、')}）。再生して確かめてください。「元に戻す」で戻せます。`);
 }
 
 // ---- 控え ----
@@ -458,11 +520,12 @@ function refresh(): void {
   setValue('bpm', trimNumber(tempo.bpm));
   setValue('first-beat', tempo.time.toFixed(3));
   setValue('beats-per-bar', String(tempo.beatsPerBar));
-  const editable = idle && editor.tempo.length === 1;
-  for (const id of ['bpm', 'first-beat', 'beats-per-bar', 'pick-first-beat']) {
-    element<HTMLInputElement>(id).disabled = !editable;
-  }
+  const changes = editor.tempo.length > 1;
+  for (const id of ['bpm', 'beats-per-bar']) element<HTMLInputElement>(id).disabled = !idle || changes;
+  for (const id of ['first-beat', 'pick-first-beat']) element<HTMLInputElement>(id).disabled = !idle;
   element('pick-first-beat').setAttribute('aria-pressed', String(mouse.picking));
+  element('bpm-hint').hidden = changes;
+  element('tempo-changes').hidden = !changes;
 
   setValue('title', info.title);
   setValue('artist', info.artist);
@@ -584,6 +647,7 @@ onClick('play', togglePlay);
 onClick('record', toggleRecord);
 onClick('test-play', toggleTestPlay);
 onClick('score-close', () => (element('score').hidden = true));
+onClick('open-midi', startMidi);
 onClick('open-calibration', () => {
   stop();
   calibration.open();

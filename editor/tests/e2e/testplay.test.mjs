@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SETTINGS, notesOf, openEditor, openSong, pointAt, tapAlong } from './helper.mjs';
+import { SETTINGS, notesOf, openEditor, openSong, pointAt, positionOf, tapAlong } from './helper.mjs';
 
 const score = (page) =>
   page.evaluate(() => ['perfect', 'good', 'miss', 'max-combo'].map((id) => Number(document.getElementById(`score-${id}`).textContent)));
@@ -28,7 +28,7 @@ test('遅れて聞こえる環境でも、補正した時刻で判定する。�
   await page.waitForFunction(() => document.getElementById('score-title').textContent === '結果');
   assert.deepEqual(await score(page), [3, 0, 1, 2]);
   assert.equal(await page.textContent('#test-play'), '試し遊び');
-  assert.equal(Number(await page.inputValue('#seek')), 0);
+  assert.equal(await positionOf(page), 0);
   assert.deepEqual(await notesOf(page, 'easy'), before);
 
   for (const width of [900, 1100, 1290, 1400]) {

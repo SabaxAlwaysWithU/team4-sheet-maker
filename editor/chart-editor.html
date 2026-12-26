@@ -43,6 +43,7 @@
         <section class="welcome" id="welcome">
           <h1>曲を開いて始めます</h1>
           <p>WAV / OGG / MP3 をここにドロップするか、ボタンで選んでください。<br />曲はこのPCの中だけで使い、外部には送信しません。</p>
+          <p>曲のMIDIもあれば、一緒にドロップすると譜面の下書きを作れます。</p>
           <button class="primary" id="welcome-open">曲を開く</button>
           <div class="restore" id="restore" hidden>
             <p id="restore-text"></p>
@@ -57,6 +58,7 @@
           <h2>拍を合わせる</h2>
           <label class="row">BPM <input id="bpm" type="number" min="1" max="999" step="any" /></label>
           <p class="hint" id="bpm-hint">わからないときは、再生しながら <kbd>T</kbd> を拍に合わせて16回以上叩くと推定します。</p>
+          <p class="hint" id="tempo-changes" hidden>途中でBPMか拍子が変わる曲です。ここで変えられるのは1拍目だけで、動かすと後ろの拍も一緒に動きます。</p>
           <label class="row">1拍目 <span><input id="first-beat" type="number" step="0.001" /> 秒</span></label>
           <button id="pick-first-beat" aria-pressed="false">波形をクリックして決める</button>
           <label class="row">1小節の拍数 <input id="beats-per-bar" type="number" min="1" max="32" step="1" /></label>
@@ -69,6 +71,12 @@
           <label class="row">長押しになる長さ <span><input id="hold-seconds" type="number" min="0.1" max="2" step="0.05" /> 秒</span></label>
           <div class="row">タイミング補正 <span id="calibration-value"></span></div>
           <button id="open-calibration">補正を測る</button>
+        </section>
+
+        <section>
+          <h2>MIDIから下書き</h2>
+          <p class="hint">曲のMIDIがあれば、選んだパートの音から、難易度ごとの下書きを作れます。</p>
+          <button id="open-midi">MIDIから下書きを作る</button>
         </section>
 
         <section>
@@ -121,6 +129,45 @@
       </div>
     </dialog>
 
+    <dialog id="midi-dialog">
+      <h2>MIDIから下書き</h2>
+      <div class="row"><span id="midi-name"></span><button id="midi-other">別のMIDIを選ぶ</button></div>
+
+      <h3 id="midi-parts-title">使うパート（いくつでも選べます）</h3>
+      <div class="parts" id="midi-parts" role="group" aria-labelledby="midi-parts-title"></div>
+
+      <h3 id="midi-tempo-title">拍と位置</h3>
+      <div role="radiogroup" aria-labelledby="midi-tempo-title">
+        <label class="check"><input id="midi-tempo-midi" type="radio" name="midi-tempo" /> <span id="midi-bpm"></span></label>
+        <label class="check"><input id="midi-tempo-current" type="radio" name="midi-tempo" /> <span id="midi-current-bpm"></span></label>
+      </div>
+      <div class="row">
+        <label>曲の <input id="midi-start" type="number" step="0.001" /> 秒の所を、MIDIの頭にする</label>
+        <button id="midi-fit">曲の音に合わせる</button>
+      </div>
+      <p class="hint" id="midi-message" role="status"></p>
+
+      <h3>置く難易度</h3>
+      <table class="drafts">
+        <thead><tr><th>難易度</th><th>細かさ</th><th>同時押し</th><th>できるノーツ</th></tr></thead>
+        <tbody id="midi-drafts"></tbody>
+      </table>
+      <label class="row">
+        長押しにする音
+        <select id="midi-hold">
+          <option value="1">1拍以上の音</option>
+          <option value="2" selected>2拍以上の音</option>
+          <option value="4">4拍以上の音</option>
+          <option value="">長押しを作らない</option>
+        </select>
+      </label>
+
+      <div class="actions">
+        <button class="primary" id="midi-place">下書きを置く</button>
+        <button class="plain" id="midi-close">やめる</button>
+      </div>
+    </dialog>
+
     <dialog id="replace-dialog">
       <form method="dialog">
         <h2>別の曲を開きます</h2>
@@ -139,6 +186,7 @@
       <ol>
         <li>「曲を開く」で曲ファイルを選ぶ。</li>
         <li>BPMと1拍目を合わせる。メトロノームをオンにして再生し、ずれていないか聞く。</li>
+        <li>曲のMIDIがあれば、「MIDIから下書きを作る」で下書きを置き、それを直していく。BPMと1拍目もMIDIから決まる。</li>
         <li>難易度を選び、「録音」を押す。1小節のカウントのあと、曲に合わせて <kbd>D</kbd> <kbd>F</kbd> <kbd>J</kbd> <kbd>K</kbd> を叩く。押し続けると長押しになる。</li>
         <li>再生して確かめ、マウスで直す。「試し遊び」を押すと、今の位置から判定つきで遊べる。</li>
         <li>「保存」で <code>chart.json</code> を書き出し、曲ファイルと一緒にGodot担当に渡す。</li>

@@ -104,6 +104,26 @@ export function gridLines(tempo: Tempo, from: number, to: number, div: number): 
   return lines;
 }
 
+/** 最初の1拍目を0として、beat 拍目の時刻を返す。1拍目より前はマイナス。 */
+export function timeOfBeat(tempo: Tempo, beat: number): number {
+  let index = 0;
+  let rest = beat;
+  for (; index + 1 < tempo.length; index++) {
+    const beats = (tempo[index + 1]!.time - tempo[index]!.time) / beatLength(tempo[index]!);
+    if (rest < beats - TINY) break;
+    rest -= beats;
+  }
+  return tempo[index]!.time + rest * beatLength(tempo[index]!);
+}
+
+/** 最初の1拍目を0として、その時刻が何拍目に当たるかを返す。 */
+export function beatAt(tempo: Tempo, time: number): number {
+  const index = sectionIndexAt(tempo, time);
+  let beats = 0;
+  for (let i = 0; i < index; i++) beats += (tempo[i + 1]!.time - tempo[i]!.time) / beatLength(tempo[i]!);
+  return beats + (time - tempo[index]!.time) / beatLength(tempo[index]!);
+}
+
 /** テンポを変えたとき、同じ拍の位置に来る新しい時刻を返す。 */
 export function retime(time: number, from: TempoSection, to: TempoSection): number {
   return to.time + ((time - from.time) / beatLength(from)) * beatLength(to);

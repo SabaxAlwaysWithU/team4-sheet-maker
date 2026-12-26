@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { CODES, SETTINGS, notesOf, openEditor, openSong, tapAlong } from './helper.mjs';
+import { CODES, SETTINGS, notesOf, openEditor, openSong, positionOf, tapAlong } from './helper.mjs';
 
 describe('', { concurrency: 2 }, () => {
   test('長押しと同時押しを録り、別の手を重ねて録れる', async (t) => {
@@ -42,7 +42,7 @@ describe('', { concurrency: 2 }, () => {
       ...notes.map(({ time }, lane) => ({ time, lane })),
       { time: 5.25, lane: 0, end_time: 5.5 },
     ]);
-    assert.equal(Number(await page.inputValue('#seek')), 4.5, '録り始めた位置に戻る');
+    assert.equal(await positionOf(page), 4.5, '録り始めた位置に戻る');
     assert.deepEqual(errors, []);
   });
 

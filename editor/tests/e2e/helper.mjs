@@ -71,10 +71,18 @@ function prepare(settings) {
 
 /** 0.5秒から0.5秒ごと（BPM120）に短い音が鳴る曲。 */
 export function makeWav(seconds, rate = 22050) {
-  const samples = Math.round(seconds * rate);
-  const buffer = Buffer.alloc(44 + samples * 2);
+  const samples = Float32Array.from({ length: Math.round(seconds * rate) }, (_, i) => {
+    const beat = (i / rate) % 0.5;
+    return Math.sin(i * 0.12) * Math.exp(-beat * 18) * 0.61;
+  });
+  return toWav(samples, rate);
+}
+
+/** 波形（-1〜1）をWAVファイルにする。 */
+export function toWav(samples, rate) {
+  const buffer = Buffer.alloc(44 + samples.length * 2);
   buffer.write('RIFF', 0);
-  buffer.writeUInt32LE(36 + samples * 2, 4);
+  buffer.writeUInt32LE(36 + samples.length * 2, 4);
   buffer.write('WAVEfmt ', 8);
   buffer.writeUInt32LE(16, 16);
   buffer.writeUInt16LE(1, 20);
@@ -84,11 +92,8 @@ export function makeWav(seconds, rate = 22050) {
   buffer.writeUInt16LE(2, 32);
   buffer.writeUInt16LE(16, 34);
   buffer.write('data', 36);
-  buffer.writeUInt32LE(samples * 2, 40);
-  for (let i = 0; i < samples; i++) {
-    const beat = (i / rate) % 0.5;
-    buffer.writeInt16LE(Math.round(Math.sin(i * 0.12) * Math.exp(-beat * 18) * 20000), 44 + i * 2);
-  }
+  buffer.writeUInt32LE(samples.length * 2, 40);
+  samples.forEach((value, i) => buffer.writeInt16LE(Math.round(value * 32767), 44 + i * 2));
   return buffer;
 }
 
@@ -122,11 +127,16 @@ export async function notesOf(page, difficulty) {
   return JSON.parse(await save(page)).charts[difficulty].notes;
 }
 
+/** 今の位置（秒）。つまみは次の描き直しで動くので、それを待ってから読む。 */
+export async function positionOf(page) {
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  return Number(await page.inputValue('#seek'));
+}
+
 /** 時刻とレーンから、画面上の位置を求める（view.ts の配置と同じ計算）。 */
 export async function pointAt(page, time, lane) {
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); // 描き直しを待つ
+  const now = await positionOf(page);
   const box = await page.locator('#canvas').boundingBox();
-  const now = await page.evaluate(() => Number(document.getElementById('seek').value));
   const laneWidth = Math.max(48, Math.min(118, (box.width - 130 - 14 - 90) / 4));
   const waveX = Math.max(8, (box.width - 130 - 14 - laneWidth * 4) / 2);
   const x = lane === 'wave' ? waveX + 65 : waveX + 144 + (lane + 0.5) * laneWidth;

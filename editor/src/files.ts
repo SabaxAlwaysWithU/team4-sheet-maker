@@ -13,6 +13,7 @@ interface FilePickers {
 const pickers = window as unknown as FilePickers;
 const CHART_TYPES = [{ description: '譜面ファイル', accept: { 'application/json': ['.json'] } }];
 const AUDIO_ACCEPT = '.wav,.ogg,.mp3,audio/*';
+const MIDI_ACCEPT = '.mid,.midi';
 
 export type SaveResult = 'saved' | 'downloaded' | 'cancelled';
 
@@ -63,6 +64,12 @@ export class ChartFile {
 export function pickAudio(): Promise<File | null> {
   return pickWithInput(AUDIO_ACCEPT);
 }
+
+export function pickMidi(): Promise<File | null> {
+  return pickWithInput(MIDI_ACCEPT);
+}
+
+export const isMidi = (file: File): boolean => /\.midi?$/i.test(file.name);
 
 function pickWithInput(accept: string): Promise<File | null> {
   return new Promise((resolve) => {

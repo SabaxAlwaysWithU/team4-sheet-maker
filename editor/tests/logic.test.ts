@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ChartFormatError, countNotes, emptySong, parseSong, serializeSong, type Note, type Song } from '../src/chart.ts';
+import { Editor } from '../src/editor.ts';
 import { History } from '../src/history.ts';
 import { Judge, type Result } from '../src/judge.ts';
 import { makeNote, mirror, move, place, resize } from '../src/notes.ts';
@@ -117,6 +118,21 @@ test('BPMと1拍目を変えると、同じ拍の位置へ動く', () => {
   const to = { time: 1, bpm: 120, beatsPerBar: 4 };
   near(retime(0.52 + 0.4 * 6, TEMPO[0]!, to), 1 + 0.5 * 6);
   near(retime(retime(3.3, TEMPO[0]!, to), to, TEMPO[0]!), 3.3);
+});
+
+test('途中でBPMが変わる曲で1拍目を動かすと、後ろの区間とノーツも同じだけ動く', () => {
+  const editor = new Editor(() => {});
+  const tempo = [...TEMPO, { time: 6.92, bpm: 240, beatsPerBar: 7 }];
+  const charts = { easy: [makeNote(0.92, 0)], normal: [], hard: [makeNote(7.42, 1, 8)] };
+  editor.load({ ...emptySong(), audioDuration: 60, tempo, charts });
+  editor.changeTempo({ time: 1.02 }, true);
+  editor.tempo.forEach((section, i) => near(section.time, tempo[i]!.time + 0.5));
+  assert.deepEqual(editor.tempo.map((section) => section.bpm), [150, 240]);
+  near(editor.score.charts.easy[0]!.time, 1.42);
+  near(editor.score.charts.hard[0]!.endTime!, 8.5);
+  editor.changeTempo({ time: 0.52 }, false);
+  near(editor.tempo[1]!.time, 6.92);
+  near(editor.score.charts.easy[0]!.time, 1.42); // 動かさない設定なら、拍だけが動く
 });
 
 test('叩いた間隔からBPMを推定する', () => {

@@ -93,7 +93,8 @@ button[aria-pressed='true']:not(.record) {
 }
 
 input[type='number'],
-input[type='text'] {
+input[type='text'],
+select {
   font: inherit;
   color: var(--text);
   background: var(--background);
@@ -105,6 +106,11 @@ input[type='text'] {
 input[type='number'] {
   width: 92px;
   text-align: right;
+}
+
+input:disabled,
+select:disabled {
+  opacity: 0.4;
 }
 
 input[type='range'],
@@ -443,6 +449,88 @@ dialog::backdrop {
 dialog h2 {
   margin: 0 0 10px;
   font-size: 18px;
+}
+
+dialog h3 {
+  margin: 16px 0 6px;
+  font-size: 13px;
+  color: var(--text-sub);
+}
+
+/* ---- MIDIから下書き ---- */
+
+#midi-dialog {
+  width: min(720px, 94vw);
+  max-height: 96dvh;
+  padding-bottom: 0;
+}
+
+/* 低い画面で中身を動かしても、ボタンはいつも見えるようにする。 */
+#midi-dialog .actions {
+  position: sticky;
+  bottom: 0;
+  margin: 12px -26px 0;
+  padding: 14px 26px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+
+#midi-dialog .row {
+  margin: 6px 0;
+}
+
+#midi-dialog .row button {
+  flex: none;
+}
+
+#midi-name {
+  overflow-wrap: anywhere;
+}
+
+.parts {
+  max-height: 190px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.parts label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 200px;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.parts label + label {
+  border-top: 1px solid var(--border);
+}
+
+.parts label:has(:checked) {
+  background: var(--raised);
+}
+
+.parts span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.parts small {
+  color: var(--text-sub);
+}
+
+.parts canvas {
+  position: static;
+  width: 100%;
+  height: 24px;
+  border-radius: 4px;
+  background: var(--background);
+}
+
+.drafts th {
+  width: auto;
 }
 
 dialog table {

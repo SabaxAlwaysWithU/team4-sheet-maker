@@ -161,9 +161,19 @@ export class Editor {
     this.setNotes(this.score.charts[source]);
   }
 
+  /** MIDIから作った下書きを置く。「元に戻す」1回で、テンポも含めて元に戻る。 */
+  placeDrafts(drafts: Partial<Record<Difficulty, readonly Note[]>>, tempo: readonly TempoSection[]): void {
+    this.selected = new Set();
+    if (!drafts[this.difficulty]) this.difficulty = DIFFICULTIES.find((d) => drafts[d]) ?? this.difficulty;
+    this.#commit({ tempo, charts: { ...this.score.charts, ...drafts } });
+  }
+
   // ---- テンポ ----
 
-  /** テンポを変える。moveNotes なら、全難易度のノーツを同じ拍へ動かす。取り除いたノーツの数を返す。 */
+  /**
+   * 最初の区間のテンポを変える。あとの区間は、1拍目を動かした分だけ一緒に動く。
+   * moveNotes なら、全難易度のノーツを同じ拍へ動かす。取り除いたノーツの数を返す。
+   */
   changeTempo(patch: Partial<TempoSection>, moveNotes: boolean): number {
     const [before, ...rest] = this.tempo;
     const after = { ...before!, ...patch };
@@ -179,7 +189,8 @@ export class Editor {
       charts = moved;
       this.selected = new Set();
     }
-    this.#commit({ tempo: [after, ...rest], charts });
+    const move = after.time - before!.time;
+    this.#commit({ tempo: [after, ...rest.map((section) => ({ ...section, time: section.time + move }))], charts });
     return lost;
   }
 
