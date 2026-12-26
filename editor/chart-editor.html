@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>譜面エディタ</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2312141a'/%3E%3Crect x='2' y='9' width='5' height='3' rx='1' fill='%2362c4ff'/%3E%3Crect x='9' y='4' width='5' height='3' rx='1' fill='%23ffb84d'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="group">
+        <button id="open-audio">曲を開く</button>
+        <button id="open-chart">譜面を開く</button>
+        <button id="save" title="Ctrl + S">保存</button>
+        <button id="save-as">別の場所に保存</button>
+      </div>
+      <div class="group">
+        <button id="undo" title="Ctrl + Z">元に戻す</button>
+        <button id="redo" title="Ctrl + Y">やり直す</button>
+      </div>
+      <div class="tabs" id="tabs" role="tablist" aria-label="難易度"></div>
+      <button id="help">使い方</button>
+    </header>
+
+    <main>
+      <div class="stage" id="stage">
+        <canvas id="canvas" aria-label="譜面"></canvas>
+        <section class="welcome" id="welcome">
+          <h1>曲を開いて始めます</h1>
+          <p>WAV / OGG / MP3 をここにドロップするか、ボタンで選んでください。<br />曲はこのPCの中だけで使い、外部には送信しません。</p>
+          <button class="primary" id="welcome-open">曲を開く</button>
+          <div class="restore" id="restore" hidden>
+            <p id="restore-text"></p>
+            <button id="restore-yes">続きから始める</button>
+            <button class="plain" id="restore-no">使わない</button>
+          </div>
+        </section>
+      </div>
+
+      <aside>
+        <section>
+          <h2>拍を合わせる</h2>
+          <label class="row">BPM <input id="bpm" type="number" min="1" max="999" step="any" /></label>
+          <p class="hint" id="bpm-hint">わからないときは、再生しながら <kbd>T</kbd> を拍に合わせて16回以上叩くと推定します。</p>
+          <label class="row">1拍目 <span><input id="first-beat" type="number" step="0.001" /> 秒</span></label>
+          <button id="pick-first-beat" aria-pressed="false">波形をクリックして決める</button>
+          <label class="row">1小節の拍数 <input id="beats-per-bar" type="number" min="1" max="32" step="1" /></label>
+          <label class="check"><input id="move-notes" type="checkbox" checked /> 変えたらノーツも拍に合わせて動かす</label>
+        </section>
+
+        <section>
+          <h2>録音</h2>
+          <label class="check"><input id="record-holds" type="checkbox" /> 押し続けたら長押しにする</label>
+          <label class="row">長押しになる長さ <span><input id="hold-seconds" type="number" min="0.1" max="2" step="0.05" /> 秒</span></label>
+          <div class="row">タイミング補正 <span id="calibration-value"></span></div>
+          <button id="open-calibration">補正を測る</button>
+        </section>
+
+        <section>
+          <h2>ほかの難易度から写す</h2>
+          <div class="row" id="copy-from"></div>
+        </section>
+
+        <section>
+          <h2>音量</h2>
+          <label class="row">曲 <input id="music-volume" type="range" min="0" max="1" step="0.05" /></label>
+          <label class="row">ノーツ音 <input id="effect-volume" type="range" min="0" max="1" step="0.05" /></label>
+        </section>
+
+        <section>
+          <h2>曲の情報</h2>
+          <label class="field">曲名 <input id="title" type="text" /></label>
+          <label class="field">作曲者 <input id="artist" type="text" /></label>
+          <label class="field">譜面を作った人 <input id="chart-author" type="text" /></label>
+          <label class="field">曲のファイル名 <input id="audio-file" type="text" /></label>
+          <p class="hint">ファイル名は、Godotに置く曲ファイルと同じにしてください。</p>
+        </section>
+      </aside>
+    </main>
+
+    <footer>
+      <button class="primary" id="play" title="スペース">再生</button>
+      <button class="record" id="record" title="R">録音</button>
+      <fieldset class="segments" id="rates"><legend>速度</legend></fieldset>
+      <fieldset class="segments" id="snaps"><legend>揃える</legend></fieldset>
+      <label class="check"><input id="note-sound" type="checkbox" checked /> ノーツ音</label>
+      <label class="check"><input id="metronome" type="checkbox" /> メトロノーム</label>
+      <input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="再生位置" />
+      <output id="clock">0:00.000 / 0:00.000</output>
+    </footer>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+
+    <dialog id="calibration">
+      <h2>タイミング補正</h2>
+      <p>音が耳に届くまでの遅れと、叩くときの癖を測ります。ふだん使うイヤホンやスピーカーで測ってください。</p>
+      <p>最初の4回は聞くだけです。そのあと、音に合わせて <kbd>F</kbd> か <kbd>J</kbd> を<strong>16回</strong>叩いてください。</p>
+      <div class="dots" id="calibration-dots"></div>
+      <p id="calibration-message" role="status"></p>
+      <div class="actions">
+        <button class="primary" id="calibration-start">はじめる</button>
+        <button class="primary" id="calibration-accept" hidden>この値を使う</button>
+        <button id="calibration-skip">補正なしで使う</button>
+        <button class="plain" id="calibration-close">閉じる</button>
+      </div>
+    </dialog>
+
+    <dialog id="replace-dialog">
+      <form method="dialog">
+        <h2>別の曲を開きます</h2>
+        <p>「<span id="replace-name"></span>」は、今の譜面とは別の曲ですか？</p>
+        <p id="replace-unsaved" class="warning">今の譜面には保存していない変更があります。新しい譜面を作ると失われます。</p>
+        <div class="actions">
+          <button class="primary" value="new">別の曲（新しい譜面を作る）</button>
+          <button value="replace">同じ曲（音声だけ差し替える）</button>
+          <button class="plain" value="cancel">やめる</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="help-dialog">
+      <h2>使い方</h2>
+      <ol>
+        <li>「曲を開く」で曲ファイルを選ぶ。</li>
+        <li>BPMと1拍目を合わせる。メトロノームをオンにして再生し、ずれていないか聞く。</li>
+        <li>難易度を選び、「録音」を押す。1小節のカウントのあと、曲に合わせて <kbd>D</kbd> <kbd>F</kbd> <kbd>J</kbd> <kbd>K</kbd> を叩く。押し続けると長押しになる。</li>
+        <li>再生して確かめ、マウスで直す。</li>
+        <li>「保存」で <code>chart.json</code> を書き出し、曲ファイルと一緒にGodot担当に渡す。</li>
+      </ol>
+      <table>
+        <tbody>
+          <tr><th>スペース</th><td>再生 / 停止</td></tr>
+          <tr><th>R</th><td>録音 / 停止</td></tr>
+          <tr><th>T</th><td>BPMの推定（再生中）</td></tr>
+          <tr><th>↑ ↓</th><td>1区切り進む / 戻る</td></tr>
+          <tr><th>PageUp PageDown</th><td>次 / 前の小節の頭へ</td></tr>
+          <tr><th>Home End</th><td>曲の始まり / 終わりへ</td></tr>
+          <tr><th>D F J K</th><td>録音中は叩いて入力。停止中は、今の位置に置く / 消す</td></tr>
+          <tr><th>左クリック</th><td>タップを置く。押したまま上へ引くと長押し</td></tr>
+          <tr><th>ドラッグ</th><td>ノーツを動かす。長押しの上端なら長さを変える</td></tr>
+          <tr><th>右クリック</th><td>消す（押したままなぞると、まとめて消す）</td></tr>
+          <tr><th>Shift + ドラッグ</th><td>範囲選択</td></tr>
+          <tr><th>Ctrl + C X V</th><td>コピー、切り取り、今の位置に貼り付け</td></tr>
+          <tr><th>Ctrl + A</th><td>すべて選択</td></tr>
+          <tr><th>M</th><td>選んだノーツを左右反転</td></tr>
+          <tr><th>Delete</th><td>選んだノーツを消す</td></tr>
+          <tr><th>Ctrl + Z Y</th><td>元に戻す / やり直す</td></tr>
+          <tr><th>ホイール</th><td>移動。Ctrlを押しながらで拡大 / 縮小</td></tr>
+        </tbody>
+      </table>
+      <div class="actions"><button class="primary" id="help-close">閉じる</button></div>
+    </dialog>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
